@@ -5,77 +5,104 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CADERNO DE ESTUDOS</title>
     <style>
-        :root { 
+        :root {
             --azul: #1e3a8a; --vermelho: #e11d48; --laranja: #f59e0b;
-            --verde: #15803d; --cinza: #f4f6f8; 
+            --verde: #15803d; --cinza: #f4f6f8; --escala-fonte: 1;
         }
-        body { font-family: 'Segoe UI', sans-serif; background: var(--cinza); margin: 0; padding-bottom: 50px; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--cinza); margin: 0; padding-bottom: 80px; }
         header { background: var(--azul); color: white; text-align: center; padding: 20px; border-bottom: 5px solid var(--vermelho); }
         .container { max-width: 1000px; margin: 20px auto; padding: 0 15px; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
-        
-        /* Estilos do Menu de Matérias */
+
+        /* Menu de Matérias */
         .menu-materias { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 15px; }
-        .btn-materia { 
-            background: rgba(255, 255, 255, 0.2); color: white; border: 1px solid white; 
-            padding: 8px 15px; border-radius: 20px; cursor: pointer; text-decoration: none; 
-            font-size: 13px; transition: 0.3s; font-weight: bold;
+        .btn-materia {
+            background: rgba(255, 255, 255, 0.2); color: white; border: 1px solid white;
+            padding: 8px 15px; border-radius: 20px; cursor: pointer; text-decoration: none;
+            font-size: 13px; transition: 0.2s; font-weight: bold;
         }
-        .btn-materia:hover { background: white; color: var(--azul); }
+        .btn-materia:hover, .btn-materia.ativa { background: white; color: var(--azul); }
 
-        .form-box { background: white; padding: 20px; border-radius: 12px; margin-bottom: 30px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
-        .form-box h3 { margin-top: 0; color: var(--azul); }
+        /* Painéis de gestão e configuração */
+        .painel-box, .form-box { background: white; padding: 18px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .painel-box h3, .form-box h3 { margin-top: 0; color: var(--azul); font-size: 1rem; }
+        .linha-controles { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .linha-controles input[type="text"], .linha-controles select {
+            flex: 1 1 180px; padding: 9px 10px; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box;
+        }
+        .btn-sec {
+            background: #eef2ff; color: var(--azul); border: 1px solid #c7d2fe;
+            padding: 9px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px;
+        }
+        .btn-perigo {
+            background: #ffe4e6; color: #9f1239; border: 1px solid #fecdd3;
+            padding: 9px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px;
+        }
+
         .form-box input { width: 100%; margin-bottom: 10px; padding: 10px; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; }
-        .form-box button { width: 100%; background: var(--azul); color: white; border: none; padding: 12px; border-radius: 6px; cursor: pointer; font-weight: bold; }
-        
-        /* Estilo do Botão de Backup Discreto */
-        .btn-backup-discreto { 
-            background: transparent !important; color: #888 !important; border: 1px solid #ddd !important; 
-            margin-top: 15px; padding: 5px !important; font-size: 11px !important; font-weight: normal !important;
-            width: auto !important; display: block; margin-left: auto; margin-right: auto;
-        }
-        .btn-backup-discreto:hover { color: var(--azul) !important; border-color: var(--azul) !important; }
+        .form-box button.btn-primario { width: 100%; background: var(--azul); color: white; border: none; padding: 12px; border-radius: 6px; cursor: pointer; font-weight: bold; }
 
-        /* Filtro de revisão do dia */
-        .filtro-box { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
-        .filtro-box button {
+        .btn-backup-discreto {
+            background: transparent; color: #666; border: 1px solid #ddd;
+            margin-top: 10px; padding: 6px 10px; font-size: 11px; border-radius: 6px; cursor: pointer;
+        }
+        .btn-backup-discreto:hover { color: var(--azul); border-color: var(--azul); }
+
+        /* Modos e filtros */
+        .barra-estudo { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+        .barra-estudo button {
             background: white; color: var(--azul); border: 1px solid var(--azul);
             padding: 8px 14px; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold;
         }
-        .filtro-box button.ativo { background: var(--azul); color: white; }
+        .barra-estudo button.ativo { background: var(--azul); color: white; }
 
-        .titulo-assunto { grid-column: 1/-1; font-size: 1.2rem; font-weight: bold; margin-top: 30px; color: var(--azul); border-left: 5px solid var(--vermelho); padding-left: 10px; }
-        
-        .card-container { height: 260px; perspective: 1000px; position: relative; }
-        .card-inner { position: relative; width: 100%; height: 100%; transition: transform 0.6s; transform-style: preserve-3d; cursor: pointer; }
+        .aviso-modo {
+            text-align: center; font-size: 13px; padding: 8px 12px; border-radius: 8px;
+            margin-bottom: 16px; font-weight: 600;
+        }
+        .aviso-programada { background: #dbeafe; color: #1e3a8a; }
+        .aviso-livre { background: #fef3c7; color: #92400e; }
+
+        .titulo-assunto { grid-column: 1/-1; font-size: 1.2rem; font-weight: bold; margin-top: 24px; color: var(--azul); border-left: 5px solid var(--vermelho); padding-left: 10px; }
+
+        .card-container { min-height: 270px; perspective: 1000px; position: relative; }
+        .card-inner { position: relative; width: 100%; height: 100%; min-height: 270px; transition: transform 0.6s; transform-style: preserve-3d; cursor: pointer; }
         .flipped { transform: rotateY(180deg); }
-        
-        .face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 15px; padding: 20px; box-sizing: border-box; background: white; box-shadow: 0 4px 10px rgba(0,0,0,0.1); display: flex; flex-direction: column; }
+
+        .face {
+            position: absolute; width: 100%; min-height: 270px; backface-visibility: hidden;
+            border-radius: 15px; padding: 20px; box-sizing: border-box; background: white;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1); display: flex; flex-direction: column;
+        }
         .front { border-top: 6px solid var(--azul); }
         .back { transform: rotateY(180deg); border-top: 6px solid var(--verde); }
-        
-        .btn-excluir { 
-            position: absolute; top: 10px; right: 10px; 
-            background: rgba(0, 0, 0, 0.05); color: #999; border: none; 
-            border-radius: 50%; width: 24px; height: 24px; cursor: pointer; 
-            z-index: 30; font-size: 12px; display: flex; align-items: center; justify-content: center;
-        }
-        .btn-excluir:hover { background: var(--vermelho); color: white; }
 
-        .btn-editar {
-            position: absolute; top: 10px; right: 40px;
-            background: rgba(0, 0, 0, 0.05); color: #666; border: none;
-            border-radius: 50%; width: 24px; height: 24px; cursor: pointer;
-            z-index: 30; font-size: 12px; display: flex; align-items: center; justify-content: center;
+        .btn-excluir, .btn-editar {
+            position: absolute; top: 10px; background: rgba(0, 0, 0, 0.06); border: none;
+            border-radius: 50%; width: 26px; height: 26px; cursor: pointer; z-index: 30; font-size: 12px;
         }
+        .btn-excluir { right: 10px; color: #777; }
+        .btn-excluir:hover { background: var(--vermelho); color: white; }
+        .btn-editar { right: 42px; color: #444; }
         .btn-editar:hover { background: var(--azul); color: white; }
 
-        .status { font-size: 11px; color: #666; margin-bottom: 10px; }
-        .pergunta, .resposta { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 1.1rem; font-weight: 350; }
-        
-        .btn-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px; }
-        .btn-group button { border: none; padding: 10px 2px; border-radius: 5px; font-size: 10px; font-weight: bold; cursor: pointer; color: white; }
-        
+        .status { font-size: 11px; color: #666; margin-bottom: 10px; padding-right: 64px; }
+        .pergunta, .resposta {
+            flex: 1; display: flex; align-items: center; justify-content: center;
+            text-align: center; font-size: calc(1.1rem * var(--escala-fonte)); font-weight: 400;
+            overflow-wrap: anywhere; word-break: break-word; line-height: 1.4;
+        }
+
+        .btn-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 12px; }
+        .btn-group button { border: none; padding: 10px 4px; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer; color: white; }
+
+        .toast-desfazer {
+            position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+            background: #111827; color: white; padding: 12px 16px; border-radius: 10px;
+            display: none; gap: 12px; align-items: center; z-index: 999; box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+        }
+        .toast-desfazer button { background: #f59e0b; color: #111827; border: none; padding: 6px 10px; border-radius: 6px; font-weight: bold; cursor: pointer; }
+
         #loading { text-align: center; color: var(--azul); font-weight: bold; padding: 20px; display: none; }
     </style>
 </head>
@@ -84,72 +111,305 @@
 <header>
     <h1>CADERNO DE ESTUDOS</h1>
     <p id="infoPagina">Carregando...</p>
-    
-    <div class="menu-materias">
-        <a href="?" class="btn-materia">Geral</a>
-        <a href="?materia=Penal" class="btn-materia">Penal</a>
-        <a href="?materia=P. Penal" class="btn-materia">P.Penal</a>
-        <a href="?materia=Constitucional" class="btn-materia">Constitucional</a>
-        <a href="?materia=Administrativo" class="btn-materia">Adm</a>
-        <a href="?materia=Legislacao" class="btn-materia">Legislação Extravagente</a>
-    </div>
+    <div class="menu-materias" id="menuMaterias"></div>
 </header>
 
 <div class="container">
+    <div class="painel-box">
+        <h3>Disciplinas, Retenção FSRS e Fonte</h3>
+        <div class="linha-controles" style="margin-bottom: 10px;">
+            <input type="text" id="nomeDisciplina" placeholder="Nova disciplina ou novo nome (ex: Direito Tributário)">
+            <button type="button" class="btn-sec" id="btnCriarDisciplina">Criar</button>
+            <button type="button" class="btn-sec" id="btnRenomearDisciplina">Renomear atual</button>
+            <button type="button" class="btn-sec" id="btnArquivarDisciplina">Arquivar/Ocultar atual</button>
+            <button type="button" class="btn-perigo" id="btnExcluirDisciplina">Excluir atual</button>
+        </div>
+        <div class="linha-controles">
+            <label style="font-size:12px;">
+                Retenção alvo:
+                <select id="selectRetencao">
+                    <option value="0.85">0.85</option>
+                    <option value="0.88">0.88</option>
+                    <option value="0.90" selected>0.90</option>
+                    <option value="0.92">0.92</option>
+                    <option value="0.95">0.95</option>
+                </select>
+            </label>
+            <label style="font-size:12px;">
+                Escopo:
+                <select id="selectEscopoRetencao">
+                    <option value="deck">Por deck (atual)</option>
+                    <option value="global">Global</option>
+                </select>
+            </label>
+            <label style="font-size:12px; flex:1 1 200px;">
+                Fonte dos cartões: <strong id="valorFonte">100%</strong>
+                <input type="range" id="rangeFonte" min="80" max="130" step="5" value="100" style="width:100%;">
+            </label>
+            <button type="button" class="btn-sec" id="btnAlternarArquivadas">Mostrar arquivadas</button>
+        </div>
+    </div>
+
     <div class="form-box">
         <h3>Novo Cartão</h3>
         <input type="text" id="novoAssunto" placeholder="Tópico (ex: Teoria do Crime)">
         <input type="text" id="novaPergunta" placeholder="Pergunta">
         <input type="text" id="novaResposta" placeholder="Resposta">
-        <button id="btnAdicionar">Salvar na Nuvem</button>
-        <button id="btnBackup" class="btn-backup-discreto">Fazer backup desta matéria (JSON)</button>
-        <button id="btnBackupTodas" class="btn-backup-discreto">Fazer backup de todas as matérias (JSON)</button>
+        <button id="btnAdicionar" class="btn-primario">Salvar na Nuvem</button>
+        <div class="linha-controles">
+            <button id="btnBackup" class="btn-backup-discreto" type="button">Backup desta matéria (JSON)</button>
+            <button id="btnBackupTodas" class="btn-backup-discreto" type="button">Backup de todas as matérias (JSON)</button>
+        </div>
     </div>
 
-    <div class="filtro-box">
+    <div class="barra-estudo">
+        <button id="btnModoProgramado" class="ativo" type="button">Revisão programada</button>
+        <button id="btnModoLivre" type="button">Estudo livre (sem alterar FSRS)</button>
         <button id="btnFiltroHoje" class="ativo" type="button">Vencidos hoje</button>
         <button id="btnFiltroTodos" type="button">Ver todos</button>
+    </div>
+
+    <div id="avisoModo" class="aviso-modo aviso-programada">
+        Modo Revisão Programada: avaliações atualizam FSRS e gravam em review_logs.
     </div>
 
     <div id="loading">Sincronizando com banco de dados...</div>
     <div class="grid" id="flashcards"></div>
 </div>
 
+<div id="toastDesfazer" class="toast-desfazer">
+    <span id="textoToast"></span>
+    <button id="btnDesfazer" type="button">Desfazer</button>
+</div>
+
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-
-    // --- LÓGICA DE SELEÇÃO DINÂMICA DE MATÉRIA ---
-    const urlParams = new URLSearchParams(window.location.search);
-    const materiaParam = urlParams.get('materia');
-    const NOME_DA_COLECAO = materiaParam ? `cards_${materiaParam}` : "cards_linha74"; 
-    const COLECOES_CONHECIDAS = [
-        "cards_linha74",
-        "cards_Penal",
-        "cards_P. Penal",
-        "cards_Constitucional",
-        "cards_Administrativo",
-        "cards_Legislacao"
-    ];
-    
-    document.getElementById('infoPagina').innerText = "Matéria: " + (materiaParam || "Geral (Linha 74)");
+    import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
     const firebaseConfig = {
-      apiKey: "AIzaSyBp8ohUWxJl2s2-gZvKhTtDL1fpTyCJZSU",
-      authDomain: "mycardspro-4a537.firebaseapp.com",
-      projectId: "mycardspro-4a537",
-      storageBucket: "mycardspro-4a537.firebasestorage.app",
-      messagingSenderId: "503442081400",
-      appId: "1:503442081400:web:8f019b4b4c9656cb9dcf8d"
+        apiKey: "AIzaSyBp8ohUWxJl2s2-gZvKhTtDL1fpTyCJZSU",
+        authDomain: "mycardspro-4a537.firebaseapp.com",
+        projectId: "mycardspro-4a537",
+        storageBucket: "mycardspro-4a537.firebasestorage.app",
+        messagingSenderId: "503442081400",
+        appId: "1:503442081400:web:8f019b4b4c9656cb9dcf8d"
     };
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+
+    const DISCPLINAS_PADRAO = [
+        { id: "Geral", nome: "Geral", colecao: "cards_linha74", arquivada: false },
+        { id: "Penal", nome: "Penal", colecao: "cards_Penal", arquivada: false },
+        { id: "P. Penal", nome: "P. Penal", colecao: "cards_P. Penal", arquivada: false },
+        { id: "Constitucional", nome: "Constitucional", colecao: "cards_Constitucional", arquivada: false },
+        { id: "Administrativo", nome: "Adm", colecao: "cards_Administrativo", arquivada: false },
+        { id: "Legislacao", nome: "Legislação Extravagante", colecao: "cards_Legislacao", arquivada: false }
+    ];
+
+    const STORAGE_KEYS = {
+        disciplinas: "caderno_disciplinas_v1",
+        fonte: "caderno_fonte_pct_v1",
+        retGlobal: "caderno_retencao_global_v1",
+        retDeckPrefix: "caderno_retencao_deck_"
+    };
+
+    function carregarDisciplinas() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEYS.disciplinas);
+            if (!raw) return [...DISCPLINAS_PADRAO];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) && parsed.length ? parsed : [...DISCPLINAS_PADRAO];
+        } catch {
+            return [...DISCPLINAS_PADRAO];
+        }
+    }
+
+    function salvarDisciplinas(lista) {
+        localStorage.setItem(STORAGE_KEYS.disciplinas, JSON.stringify(lista));
+    }
+
+    let disciplinas = carregarDisciplinas();
+    const urlParams = new URLSearchParams(window.location.search);
+    const materiaParam = urlParams.get("materia");
+
+    function obterDisciplinaAtual() {
+        if (!materiaParam) return disciplinas.find(d => d.colecao === "cards_linha74") || disciplinas[0];
+        return disciplinas.find(d => d.id === materiaParam || d.nome === materiaParam) || {
+            id: materiaParam, nome: materiaParam, colecao: `cards_${materiaParam}`, arquivada: false
+        };
+    }
+
+    let disciplinaAtual = obterDisciplinaAtual();
+    const NOME_DA_COLECAO = disciplinaAtual.colecao;
+    document.getElementById("infoPagina").innerText = `Matéria: ${disciplinaAtual.nome} (${NOME_DA_COLECAO})`;
+
+    // Fonte persistida por dispositivo
+    let fontePct = Number(localStorage.getItem(STORAGE_KEYS.fonte) || 100);
+    function aplicarFonte(pct) {
+        fontePct = Math.min(130, Math.max(80, Number(pct) || 100));
+        localStorage.setItem(STORAGE_KEYS.fonte, String(fontePct));
+        document.documentElement.style.setProperty("--escala-fonte", String(fontePct / 100));
+        document.getElementById("rangeFonte").value = String(fontePct);
+        document.getElementById("valorFonte").innerText = `${fontePct}%`;
+    }
+    aplicarFonte(fontePct);
+
+    // Retenção alvo (por deck ou global)
+    const escopoSalvo = localStorage.getItem("caderno_escopo_retencao_v1") || "deck";
+    const selectEscopo = document.getElementById("selectEscopoRetencao");
+    const selectRetencao = document.getElementById("selectRetencao");
+    selectEscopo.value = escopoSalvo;
+
+    function obterRetencaoAlvo() {
+        if (selectEscopo.value === "global") {
+            return Number(localStorage.getItem(STORAGE_KEYS.retGlobal) || 0.90);
+        }
+        return Number(localStorage.getItem(STORAGE_KEYS.retDeckPrefix + NOME_DA_COLECAO) || localStorage.getItem(STORAGE_KEYS.retGlobal) || 0.90);
+    }
+
+    function sincronizarSelectRetencao() {
+        const val = obterRetencaoAlvo().toFixed(2);
+        selectRetencao.value = ["0.85", "0.88", "0.90", "0.92", "0.95"].includes(val) ? val : "0.90";
+    }
+    sincronizarSelectRetencao();
+
+    // Estado de revisão
+    let modoEstudoLivre = false;
+    let mostrarApenasVencidosHoje = true;
+    let mostrarArquivadas = false;
+    let ultimaAcaoDesfazer = null;
+    let timerToast = null;
+
+    function mostrarToast(mensagem, callbackDesfazer) {
+        ultimaAcaoDesfazer = callbackDesfazer;
+        document.getElementById("textoToast").innerText = mensagem;
+        const toast = document.getElementById("toastDesfazer");
+        toast.style.display = "flex";
+        clearTimeout(timerToast);
+        timerToast = setTimeout(() => {
+            toast.style.display = "none";
+            ultimaAcaoDesfazer = null;
+        }, 8000);
+    }
+
+    document.getElementById("btnDesfazer").onclick = async () => {
+        if (!ultimaAcaoDesfazer) return;
+        const fn = ultimaAcaoDesfazer;
+        ultimaAcaoDesfazer = null;
+        document.getElementById("toastDesfazer").style.display = "none";
+        await fn();
+    };
+
+    function renderMenuDisciplinas() {
+        const menu = document.getElementById("menuMaterias");
+        menu.innerHTML = "";
+        disciplinas
+            .filter(d => mostrarArquivadas ? true : !d.arquivada)
+            .forEach(d => {
+                const a = document.createElement("a");
+                a.href = d.colecao === "cards_linha74" ? "?" : `?materia=${encodeURIComponent(d.id)}`;
+                a.className = `btn-materia ${d.colecao === NOME_DA_COLECAO ? "ativa" : ""}`;
+                a.innerText = d.arquivada ? `${d.nome} (arq.)` : d.nome;
+                menu.appendChild(a);
+            });
+    }
+    renderMenuDisciplinas();
+
+    // Gestão de disciplinas
+    document.getElementById("btnCriarDisciplina").onclick = () => {
+        const nome = document.getElementById("nomeDisciplina").value.trim();
+        if (!nome) return alert("Informe o nome da disciplina.");
+        const slug = nome.replace(/[^a-zA-Z0-9_-]/g, "_");
+        const nova = { id: nome, nome, colecao: `cards_${slug}`, arquivada: false };
+        const anteriores = [...disciplinas];
+        disciplinas.push(nova);
+        salvarDisciplinas(disciplinas);
+        renderMenuDisciplinas();
+        document.getElementById("nomeDisciplina").value = "";
+        mostrarToast(`Disciplina "${nome}" criada.`, () => {
+            disciplinas = anteriores;
+            salvarDisciplinas(disciplinas);
+            renderMenuDisciplinas();
+        });
+    };
+
+    document.getElementById("btnRenomearDisciplina").onclick = () => {
+        const novoNome = document.getElementById("nomeDisciplina").value.trim();
+        if (!novoNome) return alert("Digite o novo nome no campo de disciplina.");
+        const anteriores = JSON.parse(JSON.stringify(disciplinas));
+        disciplinas = disciplinas.map(d => d.colecao === NOME_DA_COLECAO ? { ...d, nome: novoNome } : d);
+        salvarDisciplinas(disciplinas);
+        disciplinaAtual.nome = novoNome;
+        document.getElementById("infoPagina").innerText = `Matéria: ${novoNome} (${NOME_DA_COLECAO})`;
+        renderMenuDisciplinas();
+        mostrarToast(`Renomeada para "${novoNome}".`, () => {
+            disciplinas = anteriores;
+            salvarDisciplinas(disciplinas);
+            renderMenuDisciplinas();
+        });
+    };
+
+    document.getElementById("btnArquivarDisciplina").onclick = () => {
+        const anteriores = JSON.parse(JSON.stringify(disciplinas));
+        let novoEstado = false;
+        disciplinas = disciplinas.map(d => {
+            if (d.colecao === NOME_DA_COLECAO) {
+                novoEstado = !d.arquivada;
+                return { ...d, arquivada: novoEstado };
+            }
+            return d;
+        });
+        salvarDisciplinas(disciplinas);
+        renderMenuDisciplinas();
+        mostrarToast(novoEstado ? "Disciplina arquivada." : "Disciplina restaurada.", () => {
+            disciplinas = anteriores;
+            salvarDisciplinas(disciplinas);
+            renderMenuDisciplinas();
+        });
+    };
+
+    document.getElementById("btnExcluirDisciplina").onclick = () => {
+        if (!confirm(`Confirmar (1/2): remover "${disciplinaAtual.nome}" da lista de disciplinas?`)) return;
+        if (!confirm(`Confirmar (2/2): esta ação oculta o deck "${NOME_DA_COLECAO}" do menu. Deseja prosseguir?`)) return;
+        const anteriores = JSON.parse(JSON.stringify(disciplinas));
+        disciplinas = disciplinas.filter(d => d.colecao !== NOME_DA_COLECAO);
+        salvarDisciplinas(disciplinas);
+        renderMenuDisciplinas();
+        mostrarToast(`Disciplina "${disciplinaAtual.nome}" removida.`, () => {
+            disciplinas = anteriores;
+            salvarDisciplinas(disciplinas);
+            renderMenuDisciplinas();
+        });
+    };
+
+    document.getElementById("btnAlternarArquivadas").onclick = (e) => {
+        mostrarArquivadas = !mostrarArquivadas;
+        e.target.innerText = mostrarArquivadas ? "Ocultar arquivadas" : "Mostrar arquivadas";
+        renderMenuDisciplinas();
+    };
+
+    document.getElementById("rangeFonte").oninput = (e) => aplicarFonte(e.target.value);
+
+    selectEscopo.onchange = () => {
+        localStorage.setItem("caderno_escopo_retencao_v1", selectEscopo.value);
+        sincronizarSelectRetencao();
+    };
+
+    selectRetencao.onchange = () => {
+        const valor = Number(selectRetencao.value);
+        if (selectEscopo.value === "global") {
+            localStorage.setItem(STORAGE_KEYS.retGlobal, String(valor));
+        } else {
+            localStorage.setItem(STORAGE_KEYS.retDeckPrefix + NOME_DA_COLECAO, String(valor));
+        }
+    };
+
+    // FSRS com retenção alvo
     const W = [1, 3, 5, 12, 4.9, 0.9, 0.8, 0.01, 1.5, 0.1, 0.9, 2.1, 0.05, 0.3, 1.2, 0.2, 2.6];
     const CORES = { 1: "var(--vermelho)", 2: "var(--laranja)", 3: "var(--azul)", 4: "var(--verde)" };
-    let mostrarApenasVencidosHoje = true;
 
-    function calcularFSRS(dados, nota) {
+    function calcularFSRS(dados, nota, retencaoAlvo) {
         let s = dados.stability || 0;
         let d = dados.difficulty || 0;
         const agora = new Date();
@@ -169,13 +429,24 @@
                 s = s * (1 + fator);
             }
         }
-        let intervalo = nota === 1 ? 0 : Math.round(s);
+
+        // Ajuste proporcional à retenção alvo (referência 0.90)
+        const fatorRetencao = Math.pow(retencaoAlvo / 0.90, 1.2);
+        const sAjustado = Math.max(0.5, s * fatorRetencao);
+        const intervalo = nota === 1 ? 0 : Math.max(1, Math.round(sAjustado));
+
         const dataDue = new Date();
         dataDue.setDate(dataDue.getDate() + intervalo);
-        return { 
-            stability: s, difficulty: d, repetition: (dados.repetition || 0) + 1, 
-            lastReview: agora.toISOString(), interval: intervalo, dueDate: dataDue.toISOString(),
-            statusColor: CORES[nota]
+
+        return {
+            stability: sAjustado,
+            difficulty: d,
+            repetition: (dados.repetition || 0) + 1,
+            lastReview: agora.toISOString(),
+            interval: intervalo,
+            dueDate: dataDue.toISOString(),
+            statusColor: CORES[nota],
+            targetRetention: retencaoAlvo
         };
     }
 
@@ -201,7 +472,7 @@
                 const item = docSnap.data();
                 const id = docSnap.id;
 
-                if (mostrarApenasVencidosHoje && !isVencidoHoje(item.dueDate)) {
+                if (!modoEstudoLivre && mostrarApenasVencidosHoje && !isVencidoHoje(item.dueDate)) {
                     return;
                 }
 
@@ -212,6 +483,15 @@
                     container.appendChild(titulo);
                     ultimoAssunto = item.assunto;
                 }
+
+                const botoesAvaliacao = modoEstudoLivre
+                    ? `<div style="text-align:center;font-size:11px;color:#92400e;margin-top:10px;font-weight:600;">Estudo livre — FSRS não alterado</div>`
+                    : `<div class="btn-group">
+                        <button style="background:var(--vermelho)" onclick="event.stopPropagation(); window.responder('${id}', 1)">Again</button>
+                        <button style="background:var(--laranja)" onclick="event.stopPropagation(); window.responder('${id}', 2)">Hard</button>
+                        <button style="background:var(--azul)" onclick="event.stopPropagation(); window.responder('${id}', 3)">Good</button>
+                        <button style="background:var(--verde)" onclick="event.stopPropagation(); window.responder('${id}', 4)">Easy</button>
+                    </div>`;
 
                 const cardDiv = document.createElement("div");
                 cardDiv.className = "card-container";
@@ -230,19 +510,43 @@
                             <button class="btn-editar" onclick="event.stopPropagation(); window.editar('${id}')">✎</button>
                             <button class="btn-excluir" onclick="event.stopPropagation(); window.excluir('${id}')">✕</button>
                             <div class="resposta">${item.resposta}</div>
-                            <div class="btn-group">
-                                <button style="background:var(--vermelho)" onclick="event.stopPropagation(); window.responder('${id}', 1)">Errei</button>
-                                <button style="background:var(--laranja)" onclick="event.stopPropagation(); window.responder('${id}', 2)">Difícil</button>
-                                <button style="background:var(--azul)" onclick="event.stopPropagation(); window.responder('${id}', 3)">Bom</button>
-                                <button style="background:var(--verde)" onclick="event.stopPropagation(); window.responder('${id}', 4)">Fácil</button>
-                            </div>
+                            ${botoesAvaliacao}
                         </div>
                     </div>`;
                 container.appendChild(cardDiv);
             });
-        } catch (e) { console.error(e); }
+        } catch (e) {
+            console.error(e);
+        }
         loader.style.display = "none";
     }
+
+    function atualizarAvisoModo() {
+        const aviso = document.getElementById("avisoModo");
+        if (modoEstudoLivre) {
+            aviso.className = "aviso-modo aviso-livre";
+            aviso.innerText = "Modo Estudo Livre: você pode revisar qualquer cartão sem distorcer FSRS nem gravar review_logs.";
+        } else {
+            aviso.className = "aviso-modo aviso-programada";
+            aviso.innerText = "Modo Revisão Programada: avaliações atualizam FSRS e gravam em review_logs.";
+        }
+    }
+
+    document.getElementById("btnModoProgramado").onclick = () => {
+        modoEstudoLivre = false;
+        document.getElementById("btnModoProgramado").classList.add("ativo");
+        document.getElementById("btnModoLivre").classList.remove("ativo");
+        atualizarAvisoModo();
+        carregarCards();
+    };
+
+    document.getElementById("btnModoLivre").onclick = () => {
+        modoEstudoLivre = true;
+        document.getElementById("btnModoLivre").classList.add("ativo");
+        document.getElementById("btnModoProgramado").classList.remove("ativo");
+        atualizarAvisoModo();
+        carregarCards();
+    };
 
     document.getElementById("btnFiltroHoje").onclick = () => {
         mostrarApenasVencidosHoje = true;
@@ -259,12 +563,39 @@
     };
 
     window.responder = async (id, nota) => {
+        if (modoEstudoLivre) return;
         const docRef = doc(db, NOME_DA_COLECAO, id);
         const snap = await getDoc(docRef);
-        if (snap.exists()) {
-            await updateDoc(docRef, calcularFSRS(snap.data(), nota));
-            carregarCards();
+        if (!snap.exists()) return;
+
+        const anterior = snap.data();
+        const retencaoAlvo = obterRetencaoAlvo();
+        const novoEstado = calcularFSRS(anterior, nota, retencaoAlvo);
+
+        await updateDoc(docRef, novoEstado);
+
+        const logEntry = {
+            cardId: id,
+            deck: NOME_DA_COLECAO,
+            rating: nota,
+            targetRetention: retencaoAlvo,
+            prevInterval: anterior.interval || 0,
+            newInterval: novoEstado.interval,
+            prevStability: anterior.stability || 0,
+            newStability: novoEstado.stability,
+            reviewedAt: new Date().toISOString()
+        };
+
+        try {
+            await addDoc(collection(db, NOME_DA_COLECAO, id, "review_logs"), logEntry);
+        } catch (err) {
+            console.warn("Falha ao gravar subcoleção review_logs; salvando fallback local.", err);
+            const logsLocais = JSON.parse(localStorage.getItem("caderno_review_logs_fallback") || "[]");
+            logsLocais.push(logEntry);
+            localStorage.setItem("caderno_review_logs_fallback", JSON.stringify(logsLocais));
         }
+
+        carregarCards();
     };
 
     window.editar = async (id) => {
@@ -280,9 +611,7 @@
         const novaResposta = prompt("Resposta:", atual.resposta || "");
         if (novaResposta === null) return;
 
-        if (!novaPergunta.trim() || !novaResposta.trim()) {
-            return alert("Preencha pergunta e resposta!");
-        }
+        if (!novaPergunta.trim() || !novaResposta.trim()) return alert("Preencha pergunta e resposta!");
 
         await updateDoc(docRef, {
             assunto: novoAssunto.trim() || "Geral",
@@ -293,19 +622,29 @@
     };
 
     window.excluir = async (id) => {
-        if (confirm("Deseja excluir este card?")) {
-            await deleteDoc(doc(db, NOME_DA_COLECAO, id));
-            carregarCards();
+        if (!confirm("Confirmar (1/2): excluir este cartão?")) return;
+        if (!confirm("Confirmar (2/2): o cartão será removido do Firestore. Continuar?")) return;
+
+        const docRef = doc(db, NOME_DA_COLECAO, id);
+        const snap = await getDoc(docRef);
+        const dadosBackup = snap.exists() ? snap.data() : null;
+
+        await deleteDoc(docRef);
+        carregarCards();
+
+        if (dadosBackup) {
+            mostrarToast("Cartão excluído.", async () => {
+                await setDoc(doc(db, NOME_DA_COLECAO, id), dadosBackup);
+                carregarCards();
+            });
         }
     };
 
-    // Lógica do botão de backup
     document.getElementById("btnBackup").onclick = async () => {
-        const q = query(collection(db, NOME_DA_COLECAO));
-        const snap = await getDocs(q);
+        const snap = await getDocs(collection(db, NOME_DA_COLECAO));
         const dados = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (dados.length === 0) return alert("Nada para salvar.");
-        
+
         const blob = new Blob([JSON.stringify(dados, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
@@ -314,9 +653,8 @@
         link.click();
     };
 
-    // Lógica do botão de backup consolidado de todas as matérias
     document.getElementById("btnBackupTodas").onclick = async () => {
-        const colecoes = Array.from(new Set([...COLECOES_CONHECIDAS, NOME_DA_COLECAO]));
+        const colecoes = Array.from(new Set([...disciplinas.map(d => d.colecao), NOME_DA_COLECAO]));
         const consolidado = {};
         let totalCards = 0;
 
@@ -358,4 +696,3 @@
 </script>
 </body>
 </html>
-
