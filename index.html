@@ -14,7 +14,6 @@
         .container { max-width: 1000px; margin: 20px auto; padding: 0 15px; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
 
-        /* Menu de Matérias */
         .menu-materias { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 15px; }
         .btn-materia {
             background: rgba(255, 255, 255, 0.2); color: white; border: 1px solid white;
@@ -23,7 +22,6 @@
         }
         .btn-materia:hover, .btn-materia.ativa { background: white; color: var(--azul); }
 
-        /* Painéis de gestão e configuração */
         .painel-box, .form-box { background: white; padding: 18px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
         .painel-box h3, .form-box h3 { margin-top: 0; color: var(--azul); font-size: 1rem; }
         .linha-controles { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -48,7 +46,6 @@
         }
         .btn-backup-discreto:hover { color: var(--azul); border-color: var(--azul); }
 
-        /* Modos e filtros */
         .barra-estudo { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
         .barra-estudo button {
             background: white; color: var(--azul); border: 1px solid var(--azul);
@@ -116,7 +113,7 @@
 
 <div class="container">
     <div class="painel-box">
-        <h3>Disciplinas, Retenção FSRS e Fonte</h3>
+        <h3>Disciplinas, Retenção FSRS e Fonte (sincronizado em tempo real)</h3>
         <div class="linha-controles" style="margin-bottom: 10px;">
             <input type="text" id="nomeDisciplina" placeholder="Nova disciplina ou novo nome (ex: Direito Tributário)">
             <button type="button" class="btn-sec" id="btnCriarDisciplina">Criar</button>
@@ -184,7 +181,7 @@
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+    import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
     const firebaseConfig = {
         apiKey: "AIzaSyBp8ohUWxJl2s2-gZvKhTtDL1fpTyCJZSU",
@@ -197,8 +194,9 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+    const CONFIG_REF = doc(db, "configuracoes", "geral");
 
-    const DISCPLINAS_PADRAO = [
+    const DISCIPLINAS_PADRAO = [
         { id: "Geral", nome: "Geral", colecao: "cards_linha74", arquivada: false },
         { id: "Penal", nome: "Penal", colecao: "cards_Penal", arquivada: false },
         { id: "P. Penal", nome: "P. Penal", colecao: "cards_P. Penal", arquivada: false },
@@ -207,74 +205,90 @@
         { id: "Legislacao", nome: "Legislação Extravagante", colecao: "cards_Legislacao", arquivada: false }
     ];
 
-    const STORAGE_KEYS = {
-        disciplinas: "caderno_disciplinas_v1",
-        fonte: "caderno_fonte_pct_v1",
-        retGlobal: "caderno_retencao_global_v1",
-        retDeckPrefix: "caderno_retencao_deck_"
+    let configSync = {
+        disciplinas: [...DISCIPLINAS_PADRAO],
+        fontePct: 100,
+        retencaoGlobal: 0.90,
+        retencaoPorDeck: {},
+        escopoRetencao: "deck"
     };
 
-    function carregarDisciplinas() {
-        try {
-            const raw = localStorage.getItem(STORAGE_KEYS.disciplinas);
-            if (!raw) return [...DISCPLINAS_PADRAO];
-            const parsed = JSON.parse(raw);
-            return Array.isArray(parsed) && parsed.length ? parsed : [...DISCPLINAS_PADRAO];
-        } catch {
-            return [...DISCPLINAS_PADRAO];
-        }
-    }
-
-    function salvarDisciplinas(lista) {
-        localStorage.setItem(STORAGE_KEYS.disciplinas, JSON.stringify(lista));
-    }
-
-    let disciplinas = carregarDisciplinas();
     const urlParams = new URLSearchParams(window.location.search);
     const materiaParam = urlParams.get("materia");
 
     function obterDisciplinaAtual() {
-        if (!materiaParam) return disciplinas.find(d => d.colecao === "cards_linha74") || disciplinas[0];
-        return disciplinas.find(d => d.id === materiaParam || d.nome === materiaParam) || {
+        const lista = configSync.disciplinas;
+        if (!materiaParam) return lista.find(d => d.colecao === "cards_linha74") || lista[0];
+        return lista.find(d => d.id === materiaParam || d.nome === materiaParam) || {
             id: materiaParam, nome: materiaParam, colecao: `cards_${materiaParam}`, arquivada: false
         };
     }
 
     let disciplinaAtual = obterDisciplinaAtual();
     const NOME_DA_COLECAO = disciplinaAtual.colecao;
-    document.getElementById("infoPagina").innerText = `Matéria: ${disciplinaAtual.nome} (${NOME_DA_COLECAO})`;
 
-    // Fonte persistida por dispositivo
-    let fontePct = Number(localStorage.getItem(STORAGE_KEYS.fonte) || 100);
-    function aplicarFonte(pct) {
-        fontePct = Math.min(130, Math.max(80, Number(pct) || 100));
-        localStorage.setItem(STORAGE_KEYS.fonte, String(fontePct));
-        document.documentElement.style.setProperty("--escala-fonte", String(fontePct / 100));
-        document.getElementById("rangeFonte").value = String(fontePct);
-        document.getElementById("valorFonte").innerText = `${fontePct}%`;
-    }
-    aplicarFonte(fontePct);
-
-    // Retenção alvo (por deck ou global)
-    const escopoSalvo = localStorage.getItem("caderno_escopo_retencao_v1") || "deck";
     const selectEscopo = document.getElementById("selectEscopoRetencao");
     const selectRetencao = document.getElementById("selectRetencao");
-    selectEscopo.value = escopoSalvo;
+
+    function atualizarCabecalho() {
+        disciplinaAtual = obterDisciplinaAtual();
+        document.getElementById("infoPagina").innerText = `Matéria: ${disciplinaAtual.nome} (${NOME_DA_COLECAO})`;
+    }
+
+    function aplicarFonteVisual(pct) {
+        const val = Math.min(130, Math.max(80, Number(pct) || 100));
+        configSync.fontePct = val;
+        document.documentElement.style.setProperty("--escala-fonte", String(val / 100));
+        document.getElementById("rangeFonte").value = String(val);
+        document.getElementById("valorFonte").innerText = `${val}%`;
+    }
 
     function obterRetencaoAlvo() {
-        if (selectEscopo.value === "global") {
-            return Number(localStorage.getItem(STORAGE_KEYS.retGlobal) || 0.90);
+        if (configSync.escopoRetencao === "global") {
+            return Number(configSync.retencaoGlobal || 0.90);
         }
-        return Number(localStorage.getItem(STORAGE_KEYS.retDeckPrefix + NOME_DA_COLECAO) || localStorage.getItem(STORAGE_KEYS.retGlobal) || 0.90);
+        return Number(configSync.retencaoPorDeck?.[NOME_DA_COLECAO] ?? configSync.retencaoGlobal ?? 0.90);
     }
 
-    function sincronizarSelectRetencao() {
+    function sincronizarControlesPreferencias() {
+        aplicarFonteVisual(configSync.fontePct);
+        selectEscopo.value = configSync.escopoRetencao || "deck";
         const val = obterRetencaoAlvo().toFixed(2);
         selectRetencao.value = ["0.85", "0.88", "0.90", "0.92", "0.95"].includes(val) ? val : "0.90";
+        atualizarCabecalho();
+        renderMenuDisciplinas();
     }
-    sincronizarSelectRetencao();
 
-    // Estado de revisão
+    async function salvarConfigNaNuvem(patch) {
+        configSync = { ...configSync, ...patch };
+        await setDoc(CONFIG_REF, {
+            ...configSync,
+            updatedAt: new Date().toISOString()
+        }, { merge: true });
+    }
+
+    // Escuta em tempo real (celular <-> PC)
+    onSnapshot(CONFIG_REF, async (snap) => {
+        if (!snap.exists()) {
+            await setDoc(CONFIG_REF, {
+                ...configSync,
+                updatedAt: new Date().toISOString()
+            });
+            return;
+        }
+        const data = snap.data();
+        configSync = {
+            disciplinas: Array.isArray(data.disciplinas) && data.disciplinas.length ? data.disciplinas : [...DISCIPLINAS_PADRAO],
+            fontePct: Number(data.fontePct || 100),
+            retencaoGlobal: Number(data.retencaoGlobal || 0.90),
+            retencaoPorDeck: data.retencaoPorDeck || {},
+            escopoRetencao: data.escopoRetencao || "deck"
+        };
+        sincronizarControlesPreferencias();
+    }, (err) => {
+        console.error("Erro ao sincronizar configurações:", err);
+    });
+
     let modoEstudoLivre = false;
     let mostrarApenasVencidosHoje = true;
     let mostrarArquivadas = false;
@@ -304,7 +318,7 @@
     function renderMenuDisciplinas() {
         const menu = document.getElementById("menuMaterias");
         menu.innerHTML = "";
-        disciplinas
+        configSync.disciplinas
             .filter(d => mostrarArquivadas ? true : !d.arquivada)
             .forEach(d => {
                 const a = document.createElement("a");
@@ -314,72 +328,58 @@
                 menu.appendChild(a);
             });
     }
-    renderMenuDisciplinas();
 
-    // Gestão de disciplinas
-    document.getElementById("btnCriarDisciplina").onclick = () => {
+    sincronizarControlesPreferencias();
+
+    // Gestão de disciplinas (salva no Firestore)
+    document.getElementById("btnCriarDisciplina").onclick = async () => {
         const nome = document.getElementById("nomeDisciplina").value.trim();
         if (!nome) return alert("Informe o nome da disciplina.");
         const slug = nome.replace(/[^a-zA-Z0-9_-]/g, "_");
-        const nova = { id: nome, nome, colecao: `cards_${slug}`, arquivada: false };
-        const anteriores = [...disciplinas];
-        disciplinas.push(nova);
-        salvarDisciplinas(disciplinas);
-        renderMenuDisciplinas();
+        const anteriores = JSON.parse(JSON.stringify(configSync.disciplinas));
+        const novaLista = [...configSync.disciplinas, { id: nome, nome, colecao: `cards_${slug}`, arquivada: false }];
+        await salvarConfigNaNuvem({ disciplinas: novaLista });
         document.getElementById("nomeDisciplina").value = "";
-        mostrarToast(`Disciplina "${nome}" criada.`, () => {
-            disciplinas = anteriores;
-            salvarDisciplinas(disciplinas);
-            renderMenuDisciplinas();
+        mostrarToast(`Disciplina "${nome}" criada.`, async () => {
+            await salvarConfigNaNuvem({ disciplinas: anteriores });
         });
     };
 
-    document.getElementById("btnRenomearDisciplina").onclick = () => {
+    document.getElementById("btnRenomearDisciplina").onclick = async () => {
         const novoNome = document.getElementById("nomeDisciplina").value.trim();
         if (!novoNome) return alert("Digite o novo nome no campo de disciplina.");
-        const anteriores = JSON.parse(JSON.stringify(disciplinas));
-        disciplinas = disciplinas.map(d => d.colecao === NOME_DA_COLECAO ? { ...d, nome: novoNome } : d);
-        salvarDisciplinas(disciplinas);
-        disciplinaAtual.nome = novoNome;
-        document.getElementById("infoPagina").innerText = `Matéria: ${novoNome} (${NOME_DA_COLECAO})`;
-        renderMenuDisciplinas();
-        mostrarToast(`Renomeada para "${novoNome}".`, () => {
-            disciplinas = anteriores;
-            salvarDisciplinas(disciplinas);
-            renderMenuDisciplinas();
+        const anteriores = JSON.parse(JSON.stringify(configSync.disciplinas));
+        const novaLista = configSync.disciplinas.map(d => d.colecao === NOME_DA_COLECAO ? { ...d, nome: novoNome } : d);
+        await salvarConfigNaNuvem({ disciplinas: novaLista });
+        mostrarToast(`Renomeada para "${novoNome}".`, async () => {
+            await salvarConfigNaNuvem({ disciplinas: anteriores });
         });
     };
 
-    document.getElementById("btnArquivarDisciplina").onclick = () => {
-        const anteriores = JSON.parse(JSON.stringify(disciplinas));
+    document.getElementById("btnArquivarDisciplina").onclick = async () => {
+        const anteriores = JSON.parse(JSON.stringify(configSync.disciplinas));
         let novoEstado = false;
-        disciplinas = disciplinas.map(d => {
+        const novaLista = configSync.disciplinas.map(d => {
             if (d.colecao === NOME_DA_COLECAO) {
                 novoEstado = !d.arquivada;
                 return { ...d, arquivada: novoEstado };
             }
             return d;
         });
-        salvarDisciplinas(disciplinas);
-        renderMenuDisciplinas();
-        mostrarToast(novoEstado ? "Disciplina arquivada." : "Disciplina restaurada.", () => {
-            disciplinas = anteriores;
-            salvarDisciplinas(disciplinas);
-            renderMenuDisciplinas();
+        await salvarConfigNaNuvem({ disciplinas: novaLista });
+        mostrarToast(novoEstado ? "Disciplina arquivada." : "Disciplina restaurada.", async () => {
+            await salvarConfigNaNuvem({ disciplinas: anteriores });
         });
     };
 
-    document.getElementById("btnExcluirDisciplina").onclick = () => {
+    document.getElementById("btnExcluirDisciplina").onclick = async () => {
         if (!confirm(`Confirmar (1/2): remover "${disciplinaAtual.nome}" da lista de disciplinas?`)) return;
-        if (!confirm(`Confirmar (2/2): esta ação oculta o deck "${NOME_DA_COLECAO}" do menu. Deseja prosseguir?`)) return;
-        const anteriores = JSON.parse(JSON.stringify(disciplinas));
-        disciplinas = disciplinas.filter(d => d.colecao !== NOME_DA_COLECAO);
-        salvarDisciplinas(disciplinas);
-        renderMenuDisciplinas();
-        mostrarToast(`Disciplina "${disciplinaAtual.nome}" removida.`, () => {
-            disciplinas = anteriores;
-            salvarDisciplinas(disciplinas);
-            renderMenuDisciplinas();
+        if (!confirm(`Confirmar (2/2): esta ação oculta o deck "${NOME_DA_COLECAO}" do menu em todos os dispositivos. Deseja prosseguir?`)) return;
+        const anteriores = JSON.parse(JSON.stringify(configSync.disciplinas));
+        const novaLista = configSync.disciplinas.filter(d => d.colecao !== NOME_DA_COLECAO);
+        await salvarConfigNaNuvem({ disciplinas: novaLista });
+        mostrarToast(`Disciplina "${disciplinaAtual.nome}" removida.`, async () => {
+            await salvarConfigNaNuvem({ disciplinas: anteriores });
         });
     };
 
@@ -389,19 +389,24 @@
         renderMenuDisciplinas();
     };
 
-    document.getElementById("rangeFonte").oninput = (e) => aplicarFonte(e.target.value);
-
-    selectEscopo.onchange = () => {
-        localStorage.setItem("caderno_escopo_retencao_v1", selectEscopo.value);
-        sincronizarSelectRetencao();
+    // Preferências (salvas no Firestore)
+    document.getElementById("rangeFonte").oninput = (e) => aplicarFonteVisual(e.target.value);
+    document.getElementById("rangeFonte").onchange = async (e) => {
+        await salvarConfigNaNuvem({ fontePct: Number(e.target.value) });
     };
 
-    selectRetencao.onchange = () => {
+    selectEscopo.onchange = async () => {
+        await salvarConfigNaNuvem({ escopoRetencao: selectEscopo.value });
+        sincronizarControlesPreferencias();
+    };
+
+    selectRetencao.onchange = async () => {
         const valor = Number(selectRetencao.value);
-        if (selectEscopo.value === "global") {
-            localStorage.setItem(STORAGE_KEYS.retGlobal, String(valor));
+        if (configSync.escopoRetencao === "global") {
+            await salvarConfigNaNuvem({ retencaoGlobal: valor });
         } else {
-            localStorage.setItem(STORAGE_KEYS.retDeckPrefix + NOME_DA_COLECAO, String(valor));
+            const mapa = { ...(configSync.retencaoPorDeck || {}), [NOME_DA_COLECAO]: valor };
+            await salvarConfigNaNuvem({ retencaoPorDeck: mapa });
         }
     };
 
@@ -430,7 +435,6 @@
             }
         }
 
-        // Ajuste proporcional à retenção alvo (referência 0.90)
         const fatorRetencao = Math.pow(retencaoAlvo / 0.90, 1.2);
         const sAjustado = Math.max(0.5, s * fatorRetencao);
         const intervalo = nota === 1 ? 0 : Math.max(1, Math.round(sAjustado));
@@ -472,9 +476,7 @@
                 const item = docSnap.data();
                 const id = docSnap.id;
 
-                if (!modoEstudoLivre && mostrarApenasVencidosHoje && !isVencidoHoje(item.dueDate)) {
-                    return;
-                }
+                if (!modoEstudoLivre && mostrarApenasVencidosHoje && !isVencidoHoje(item.dueDate)) return;
 
                 if (item.assunto !== ultimoAssunto) {
                     const titulo = document.createElement("div");
@@ -654,7 +656,7 @@
     };
 
     document.getElementById("btnBackupTodas").onclick = async () => {
-        const colecoes = Array.from(new Set([...disciplinas.map(d => d.colecao), NOME_DA_COLECAO]));
+        const colecoes = Array.from(new Set([...configSync.disciplinas.map(d => d.colecao), NOME_DA_COLECAO]));
         const consolidado = {};
         let totalCards = 0;
 
