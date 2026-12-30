@@ -22,6 +22,11 @@
         }
         .btn-materia:hover, .btn-materia.ativa { background: white; color: var(--azul); }
 
+        .alerta-erro {
+            display: none; background: #ffe4e6; color: #9f1239; border: 1px solid #fecdd3;
+            padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 13px; font-weight: 600;
+        }
+
         .painel-box, .form-box { background: white; padding: 18px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
         .painel-box h3, .form-box h3 { margin-top: 0; color: var(--azul); font-size: 1rem; }
         .linha-controles { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -112,6 +117,8 @@
 </header>
 
 <div class="container">
+    <div id="alertaErro" class="alerta-erro" role="alert"></div>
+
     <div class="painel-box">
         <h3>Disciplinas, Retenção FSRS e Fonte (sincronizado em tempo real)</h3>
         <div class="linha-controles" style="margin-bottom: 10px;">
@@ -152,10 +159,12 @@
         <input type="text" id="novoAssunto" placeholder="Tópico (ex: Teoria do Crime)">
         <input type="text" id="novaPergunta" placeholder="Pergunta">
         <input type="text" id="novaResposta" placeholder="Resposta">
-        <button id="btnAdicionar" class="btn-primario">Salvar na Nuvem</button>
+        <button id="btnAdicionar" class="btn-primario" type="button">Salvar na Nuvem</button>
         <div class="linha-controles">
             <button id="btnBackup" class="btn-backup-discreto" type="button">Backup desta matéria (JSON)</button>
             <button id="btnBackupTodas" class="btn-backup-discreto" type="button">Backup de todas as matérias (JSON)</button>
+            <button id="btnImportarBackup" class="btn-backup-discreto" type="button">Importar backup (JSON)</button>
+            <input type="file" id="inputArquivoBackup" accept="application/json,.json" style="display:none;">
         </div>
     </div>
 
@@ -195,11 +204,12 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const CONFIG_REF = doc(db, "configuracoes", "geral");
+    const LOG_FALLBACK_KEY = "caderno_review_logs_fallback";
 
     const DISCIPLINAS_PADRAO = [
         { id: "Geral", nome: "Geral", colecao: "cards_linha74", arquivada: false },
         { id: "Penal", nome: "Penal", colecao: "cards_Penal", arquivada: false },
-        { id: "P. Penal", nome: "P. Penal", colecao: "cards_P. Penal", arquivada: false },
+        { id: "P. Penal", nome: "P. Penal", colecao: "cards_P_Penal", arquivada: false },
         { id: "Constitucional", nome: "Constitucional", colecao: "cards_Constitucional", arquivada: false },
         { id: "Administrativo", nome: "Adm", colecao: "cards_Administrativo", arquivada: false },
         { id: "Legislacao", nome: "Legislação Extravagante", colecao: "cards_Legislacao", arquivada: false }
@@ -216,16 +226,57 @@
     const urlParams = new URLSearchParams(window.location.search);
     const materiaParam = urlParams.get("materia");
 
+    function sanitizarColecao(nome) {
+        return String(nome || "Geral")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9_-]/g, "_");
+    }
+
     function obterDisciplinaAtual() {
         const lista = configSync.disciplinas;
         if (!materiaParam) return lista.find(d => d.colecao === "cards_linha74") || lista[0];
         return lista.find(d => d.id === materiaParam || d.nome === materiaParam) || {
-            id: materiaParam, nome: materiaParam, colecao: `cards_${materiaParam}`, arquivada: false
+            id: materiaParam,
+            nome: materiaParam,
+            colecao: `cards_${sanitizarColecao(materiaParam)}`,
+            arquivada: false
         };
     }
 
     let disciplinaAtual = obterDisciplinaAtual();
-    const NOME_DA_COLECAO = disciplinaAtual.colecao;
+    let NOME_DA_COLECAO = disciplinaAtual.colecao;
+
+    const alertaErro = document.getElementById("alertaErro");
+    function mostrarErro(mensagem, err = null) {
+        if (err) console.error(mensagem, err);
+        alertaErro.textContent = mensagem;
+        alertaErro.style.display = "block";
+    }
+    function limparErro() {
+        alertaErro.textContent = "";
+        alertaErro.style.display = "none";
+    }
+
+    function escapeHtml(valor) {
+        return String(valor ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    const CORES_VALIDAS = new Set(["var(--vermelho)", "var(--laranja)", "var(--azul)", "var(--verde)", "#666"]);
+    function corSegura(cor) {
+        return CORES_VALIDAS.has(cor) ? cor : "#666";
+    }
+
+    function formatarData(iso) {
+        if (!iso) return "Hoje";
+        const dt = new Date(iso);
+        return Number.isNaN(dt.getTime()) ? "Hoje" : dt.toLocaleDateString("pt-BR");
+    }
 
     const selectEscopo = document.getElementById("selectEscopoRetencao");
     const selectRetencao = document.getElementById("selectRetencao");
@@ -260,40 +311,144 @@
     }
 
     async function salvarConfigNaNuvem(patch) {
-        configSync = { ...configSync, ...patch };
-        await setDoc(CONFIG_REF, {
-            ...configSync,
-            updatedAt: new Date().toISOString()
-        }, { merge: true });
+        try {
+            limparErro();
+            const atualSnap = await getDoc(CONFIG_REF);
+            const base = atualSnap.exists() ? atualSnap.data() : configSync;
+            const proximo = {
+                ...base,
+                ...configSync,
+                ...patch,
+                updatedAt: new Date().toISOString()
+            };
+            configSync = {
+                disciplinas: Array.isArray(proximo.disciplinas) && proximo.disciplinas.length ? proximo.disciplinas : [...DISCIPLINAS_PADRAO],
+                fontePct: Number(proximo.fontePct || 100),
+                retencaoGlobal: Number(proximo.retencaoGlobal || 0.90),
+                retencaoPorDeck: proximo.retencaoPorDeck || {},
+                escopoRetencao: proximo.escopoRetencao || "deck"
+            };
+            await setDoc(CONFIG_REF, proximo, { merge: true });
+        } catch (err) {
+            mostrarErro("Falha ao salvar configurações na nuvem. Verifique sua conexão ou regras do Firestore.", err);
+        }
     }
 
-    // Escuta em tempo real (celular <-> PC)
-    onSnapshot(CONFIG_REF, async (snap) => {
-        if (!snap.exists()) {
-            await setDoc(CONFIG_REF, {
-                ...configSync,
-                updatedAt: new Date().toISOString()
-            });
-            return;
-        }
-        const data = snap.data();
-        configSync = {
-            disciplinas: Array.isArray(data.disciplinas) && data.disciplinas.length ? data.disciplinas : [...DISCIPLINAS_PADRAO],
-            fontePct: Number(data.fontePct || 100),
-            retencaoGlobal: Number(data.retencaoGlobal || 0.90),
-            retencaoPorDeck: data.retencaoPorDeck || {},
-            escopoRetencao: data.escopoRetencao || "deck"
-        };
-        sincronizarControlesPreferencias();
-    }, (err) => {
-        console.error("Erro ao sincronizar configurações:", err);
-    });
-
+    let unsubscribeCards = null;
     let modoEstudoLivre = false;
     let mostrarApenasVencidosHoje = true;
     let mostrarArquivadas = false;
     let ultimaAcaoDesfazer = null;
     let timerToast = null;
+
+    function assinarCardsTempoReal() {
+        if (unsubscribeCards) unsubscribeCards();
+        const container = document.getElementById("flashcards");
+        const loader = document.getElementById("loading");
+        loader.style.display = "block";
+
+        const q = query(collection(db, NOME_DA_COLECAO), orderBy("assunto"));
+        unsubscribeCards = onSnapshot(q, (querySnapshot) => {
+            limparErro();
+            container.innerHTML = "";
+            let ultimoAssunto = "";
+            let totalVisiveis = 0;
+
+            querySnapshot.forEach((docSnap) => {
+                const item = docSnap.data();
+                const id = docSnap.id;
+
+                if (!modoEstudoLivre && mostrarApenasVencidosHoje && !isVencidoHoje(item.dueDate)) return;
+
+                const assuntoTexto = item.assunto || "Geral";
+                if (assuntoTexto !== ultimoAssunto) {
+                    const titulo = document.createElement("div");
+                    titulo.className = "titulo-assunto";
+                    titulo.textContent = assuntoTexto;
+                    container.appendChild(titulo);
+                    ultimoAssunto = assuntoTexto;
+                }
+
+                totalVisiveis++;
+
+                const botoesAvaliacao = modoEstudoLivre
+                    ? `<div style="text-align:center;font-size:11px;color:#92400e;margin-top:10px;font-weight:600;">Estudo livre — FSRS não alterado</div>`
+                    : `<div class="btn-group">
+                        <button type="button" style="background:var(--vermelho)" data-acao="responder" data-id="${escapeHtml(id)}" data-nota="1">Again</button>
+                        <button type="button" style="background:var(--laranja)" data-acao="responder" data-id="${escapeHtml(id)}" data-nota="2">Hard</button>
+                        <button type="button" style="background:var(--azul)" data-acao="responder" data-id="${escapeHtml(id)}" data-nota="3">Good</button>
+                        <button type="button" style="background:var(--verde)" data-acao="responder" data-id="${escapeHtml(id)}" data-nota="4">Easy</button>
+                    </div>`;
+
+                const cardDiv = document.createElement("div");
+                cardDiv.className = "card-container";
+                cardDiv.innerHTML = `
+                    <div class="card-inner">
+                        <div class="face front">
+                            <button type="button" class="btn-editar" data-acao="editar" data-id="${escapeHtml(id)}" title="Editar">✎</button>
+                            <button type="button" class="btn-excluir" data-acao="excluir" data-id="${escapeHtml(id)}" title="Excluir">✕</button>
+                            <div class="status" style="color:${corSegura(item.statusColor)}">
+                                <b>Próxima:</b> ${escapeHtml(formatarData(item.dueDate))}<br>
+                                <b>Intervalo:</b> +${Number(item.interval || 0)} dias
+                            </div>
+                            <div class="pergunta">${escapeHtml(item.pergunta)}</div>
+                        </div>
+                        <div class="face back">
+                            <button type="button" class="btn-editar" data-acao="editar" data-id="${escapeHtml(id)}" title="Editar">✎</button>
+                            <button type="button" class="btn-excluir" data-acao="excluir" data-id="${escapeHtml(id)}" title="Excluir">✕</button>
+                            <div class="resposta">${escapeHtml(item.resposta)}</div>
+                            ${botoesAvaliacao}
+                        </div>
+                    </div>`;
+                container.appendChild(cardDiv);
+            });
+
+            if (totalVisiveis === 0) {
+                const vazio = document.createElement("div");
+                vazio.style.gridColumn = "1 / -1";
+                vazio.style.textAlign = "center";
+                vazio.style.color = "#555";
+                vazio.style.padding = "24px";
+                vazio.textContent = mostrarApenasVencidosHoje && !modoEstudoLivre
+                    ? "Nenhum cartão vencido hoje nesta matéria. Clique em 'Ver todos' ou 'Estudo livre'."
+                    : "Nenhum cartão cadastrado nesta matéria ainda.";
+                container.appendChild(vazio);
+            }
+            loader.style.display = "none";
+        }, (err) => {
+            loader.style.display = "none";
+            mostrarErro(`Erro ao sincronizar cartões de ${NOME_DA_COLECAO}.`, err);
+        });
+    }
+
+    onSnapshot(CONFIG_REF, async (snap) => {
+        try {
+            if (!snap.exists()) {
+                await setDoc(CONFIG_REF, { ...configSync, updatedAt: new Date().toISOString() });
+                return;
+            }
+            const data = snap.data();
+            const anteriorColecao = NOME_DA_COLECAO;
+            configSync = {
+                disciplinas: Array.isArray(data.disciplinas) && data.disciplinas.length ? data.disciplinas : [...DISCIPLINAS_PADRAO],
+                fontePct: Number(data.fontePct || 100),
+                retencaoGlobal: Number(data.retencaoGlobal || 0.90),
+                retencaoPorDeck: data.retencaoPorDeck || {},
+                escopoRetencao: data.escopoRetencao || "deck"
+            };
+            sincronizarControlesPreferencias();
+            const novaAtual = obterDisciplinaAtual();
+            if (novaAtual?.colecao && novaAtual.colecao !== anteriorColecao && !materiaParam) {
+                NOME_DA_COLECAO = novaAtual.colecao;
+                atualizarCabecalho();
+                assinarCardsTempoReal();
+            }
+        } catch (err) {
+            mostrarErro("Falha ao sincronizar configurações em tempo real.", err);
+        }
+    }, (err) => {
+        mostrarErro("Erro ao escutar configurações no Firestore.", err);
+    });
 
     function mostrarToast(mensagem, callbackDesfazer) {
         ultimaAcaoDesfazer = callbackDesfazer;
@@ -331,11 +486,11 @@
 
     sincronizarControlesPreferencias();
 
-    // Gestão de disciplinas (salva no Firestore)
+    // Gestão de disciplinas
     document.getElementById("btnCriarDisciplina").onclick = async () => {
         const nome = document.getElementById("nomeDisciplina").value.trim();
         if (!nome) return alert("Informe o nome da disciplina.");
-        const slug = nome.replace(/[^a-zA-Z0-9_-]/g, "_");
+        const slug = sanitizarColecao(nome);
         const anteriores = JSON.parse(JSON.stringify(configSync.disciplinas));
         const novaLista = [...configSync.disciplinas, { id: nome, nome, colecao: `cards_${slug}`, arquivada: false }];
         await salvarConfigNaNuvem({ disciplinas: novaLista });
@@ -378,9 +533,10 @@
         const anteriores = JSON.parse(JSON.stringify(configSync.disciplinas));
         const novaLista = configSync.disciplinas.filter(d => d.colecao !== NOME_DA_COLECAO);
         await salvarConfigNaNuvem({ disciplinas: novaLista });
-        mostrarToast(`Disciplina "${disciplinaAtual.nome}" removida.`, async () => {
-            await salvarConfigNaNuvem({ disciplinas: anteriores });
-        });
+        const proxima = novaLista.find(d => !d.arquivada) || novaLista[0];
+        if (proxima) {
+            window.location.href = proxima.colecao === "cards_linha74" ? "?" : `?materia=${encodeURIComponent(proxima.id)}`;
+        }
     };
 
     document.getElementById("btnAlternarArquivadas").onclick = (e) => {
@@ -389,7 +545,7 @@
         renderMenuDisciplinas();
     };
 
-    // Preferências (salvas no Firestore)
+    // Preferências
     document.getElementById("rangeFonte").oninput = (e) => aplicarFonteVisual(e.target.value);
     document.getElementById("rangeFonte").onchange = async (e) => {
         await salvarConfigNaNuvem({ fontePct: Number(e.target.value) });
@@ -410,7 +566,7 @@
         }
     };
 
-    // FSRS com retenção alvo
+    // FSRS
     const W = [1, 3, 5, 12, 4.9, 0.9, 0.8, 0.01, 1.5, 0.1, 0.9, 2.1, 0.05, 0.3, 1.2, 0.2, 2.6];
     const CORES = { 1: "var(--vermelho)", 2: "var(--laranja)", 3: "var(--azul)", 4: "var(--verde)" };
 
@@ -456,71 +612,27 @@
 
     function isVencidoHoje(dueDateStr) {
         if (!dueDateStr) return true;
+        const dt = new Date(dueDateStr);
+        if (Number.isNaN(dt.getTime())) return true;
         const fimDeHoje = new Date();
         fimDeHoje.setHours(23, 59, 59, 999);
-        return new Date(dueDateStr) <= fimDeHoje;
+        return dt <= fimDeHoje;
     }
 
-    async function carregarCards() {
-        const container = document.getElementById("flashcards");
-        const loader = document.getElementById("loading");
-        loader.style.display = "block";
+    async function flushReviewLogsFallback() {
+        const pendentes = JSON.parse(localStorage.getItem(LOG_FALLBACK_KEY) || "[]");
+        if (!Array.isArray(pendentes) || pendentes.length === 0) return;
 
-        try {
-            const q = query(collection(db, NOME_DA_COLECAO), orderBy("assunto"));
-            const querySnapshot = await getDocs(q);
-            container.innerHTML = "";
-            let ultimoAssunto = "";
-
-            querySnapshot.forEach((docSnap) => {
-                const item = docSnap.data();
-                const id = docSnap.id;
-
-                if (!modoEstudoLivre && mostrarApenasVencidosHoje && !isVencidoHoje(item.dueDate)) return;
-
-                if (item.assunto !== ultimoAssunto) {
-                    const titulo = document.createElement("div");
-                    titulo.className = "titulo-assunto";
-                    titulo.innerText = item.assunto || "Geral";
-                    container.appendChild(titulo);
-                    ultimoAssunto = item.assunto;
-                }
-
-                const botoesAvaliacao = modoEstudoLivre
-                    ? `<div style="text-align:center;font-size:11px;color:#92400e;margin-top:10px;font-weight:600;">Estudo livre — FSRS não alterado</div>`
-                    : `<div class="btn-group">
-                        <button style="background:var(--vermelho)" onclick="event.stopPropagation(); window.responder('${id}', 1)">Again</button>
-                        <button style="background:var(--laranja)" onclick="event.stopPropagation(); window.responder('${id}', 2)">Hard</button>
-                        <button style="background:var(--azul)" onclick="event.stopPropagation(); window.responder('${id}', 3)">Good</button>
-                        <button style="background:var(--verde)" onclick="event.stopPropagation(); window.responder('${id}', 4)">Easy</button>
-                    </div>`;
-
-                const cardDiv = document.createElement("div");
-                cardDiv.className = "card-container";
-                cardDiv.innerHTML = `
-                    <div class="card-inner" onclick="this.classList.toggle('flipped')">
-                        <div class="face front">
-                            <button class="btn-editar" onclick="event.stopPropagation(); window.editar('${id}')">✎</button>
-                            <button class="btn-excluir" onclick="event.stopPropagation(); window.excluir('${id}')">✕</button>
-                            <div class="status" style="color:${item.statusColor || '#666'}">
-                                <b>Próxima:</b> ${new Date(item.dueDate).toLocaleDateString()}<br>
-                                <b>Intervalo:</b> +${item.interval || 0} dias
-                            </div>
-                            <div class="pergunta">${item.pergunta}</div>
-                        </div>
-                        <div class="face back">
-                            <button class="btn-editar" onclick="event.stopPropagation(); window.editar('${id}')">✎</button>
-                            <button class="btn-excluir" onclick="event.stopPropagation(); window.excluir('${id}')">✕</button>
-                            <div class="resposta">${item.resposta}</div>
-                            ${botoesAvaliacao}
-                        </div>
-                    </div>`;
-                container.appendChild(cardDiv);
-            });
-        } catch (e) {
-            console.error(e);
+        const restantes = [];
+        for (const entry of pendentes) {
+            try {
+                if (!entry.cardId || !entry.deck) continue;
+                await addDoc(collection(db, entry.deck, entry.cardId, "review_logs"), entry);
+            } catch {
+                restantes.push(entry);
+            }
         }
-        loader.style.display = "none";
+        localStorage.setItem(LOG_FALLBACK_KEY, JSON.stringify(restantes));
     }
 
     function atualizarAvisoModo() {
@@ -539,7 +651,7 @@
         document.getElementById("btnModoProgramado").classList.add("ativo");
         document.getElementById("btnModoLivre").classList.remove("ativo");
         atualizarAvisoModo();
-        carregarCards();
+        assinarCardsTempoReal();
     };
 
     document.getElementById("btnModoLivre").onclick = () => {
@@ -547,134 +659,242 @@
         document.getElementById("btnModoLivre").classList.add("ativo");
         document.getElementById("btnModoProgramado").classList.remove("ativo");
         atualizarAvisoModo();
-        carregarCards();
+        assinarCardsTempoReal();
     };
 
     document.getElementById("btnFiltroHoje").onclick = () => {
         mostrarApenasVencidosHoje = true;
         document.getElementById("btnFiltroHoje").classList.add("ativo");
         document.getElementById("btnFiltroTodos").classList.remove("ativo");
-        carregarCards();
+        assinarCardsTempoReal();
     };
 
     document.getElementById("btnFiltroTodos").onclick = () => {
         mostrarApenasVencidosHoje = false;
         document.getElementById("btnFiltroTodos").classList.add("ativo");
         document.getElementById("btnFiltroHoje").classList.remove("ativo");
-        carregarCards();
+        assinarCardsTempoReal();
     };
 
-    window.responder = async (id, nota) => {
-        if (modoEstudoLivre) return;
-        const docRef = doc(db, NOME_DA_COLECAO, id);
-        const snap = await getDoc(docRef);
-        if (!snap.exists()) return;
-
-        const anterior = snap.data();
-        const retencaoAlvo = obterRetencaoAlvo();
-        const novoEstado = calcularFSRS(anterior, nota, retencaoAlvo);
-
-        await updateDoc(docRef, novoEstado);
-
-        const logEntry = {
-            cardId: id,
-            deck: NOME_DA_COLECAO,
-            rating: nota,
-            targetRetention: retencaoAlvo,
-            prevInterval: anterior.interval || 0,
-            newInterval: novoEstado.interval,
-            prevStability: anterior.stability || 0,
-            newStability: novoEstado.stability,
-            reviewedAt: new Date().toISOString()
-        };
-
-        try {
-            await addDoc(collection(db, NOME_DA_COLECAO, id, "review_logs"), logEntry);
-        } catch (err) {
-            console.warn("Falha ao gravar subcoleção review_logs; salvando fallback local.", err);
-            const logsLocais = JSON.parse(localStorage.getItem("caderno_review_logs_fallback") || "[]");
-            logsLocais.push(logEntry);
-            localStorage.setItem("caderno_review_logs_fallback", JSON.stringify(logsLocais));
+    // Delegação de eventos nos cartões
+    document.getElementById("flashcards").addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("button[data-acao]");
+        if (btn) {
+            ev.stopPropagation();
+            const acao = btn.dataset.acao;
+            const id = btn.dataset.id;
+            if (acao === "responder") await responderCard(id, Number(btn.dataset.nota));
+            if (acao === "editar") await editarCard(id);
+            if (acao === "excluir") await excluirCard(id);
+            return;
         }
+        const inner = ev.target.closest(".card-inner");
+        if (inner) inner.classList.toggle("flipped");
+    });
 
-        carregarCards();
-    };
+    async function responderCard(id, nota) {
+        if (modoEstudoLivre) return;
+        try {
+            limparErro();
+            const docRef = doc(db, NOME_DA_COLECAO, id);
+            const snap = await getDoc(docRef);
+            if (!snap.exists()) return;
 
-    window.editar = async (id) => {
-        const docRef = doc(db, NOME_DA_COLECAO, id);
-        const snap = await getDoc(docRef);
-        if (!snap.exists()) return;
+            const anterior = snap.data();
+            const retencaoAlvo = obterRetencaoAlvo();
+            const novoEstado = calcularFSRS(anterior, nota, retencaoAlvo);
+            await updateDoc(docRef, novoEstado);
 
-        const atual = snap.data();
-        const novoAssunto = prompt("Tópico:", atual.assunto || "Geral");
-        if (novoAssunto === null) return;
-        const novaPergunta = prompt("Pergunta:", atual.pergunta || "");
-        if (novaPergunta === null) return;
-        const novaResposta = prompt("Resposta:", atual.resposta || "");
-        if (novaResposta === null) return;
+            const logEntry = {
+                cardId: id,
+                deck: NOME_DA_COLECAO,
+                rating: nota,
+                targetRetention: retencaoAlvo,
+                prevInterval: anterior.interval || 0,
+                newInterval: novoEstado.interval,
+                prevStability: anterior.stability || 0,
+                newStability: novoEstado.stability,
+                reviewedAt: new Date().toISOString()
+            };
 
-        if (!novaPergunta.trim() || !novaResposta.trim()) return alert("Preencha pergunta e resposta!");
+            try {
+                await addDoc(collection(db, NOME_DA_COLECAO, id, "review_logs"), logEntry);
+                await flushReviewLogsFallback();
+            } catch (err) {
+                console.warn("Falha ao gravar subcoleção review_logs; salvando fallback local.", err);
+                const logsLocais = JSON.parse(localStorage.getItem(LOG_FALLBACK_KEY) || "[]");
+                logsLocais.push(logEntry);
+                localStorage.setItem(LOG_FALLBACK_KEY, JSON.stringify(logsLocais));
+            }
+        } catch (err) {
+            mostrarErro("Falha ao registrar revisão FSRS.", err);
+        }
+    }
 
-        await updateDoc(docRef, {
-            assunto: novoAssunto.trim() || "Geral",
-            pergunta: novaPergunta.trim(),
-            resposta: novaResposta.trim()
-        });
-        carregarCards();
-    };
+    async function editarCard(id) {
+        try {
+            limparErro();
+            const docRef = doc(db, NOME_DA_COLECAO, id);
+            const snap = await getDoc(docRef);
+            if (!snap.exists()) return;
 
-    window.excluir = async (id) => {
+            const atual = snap.data();
+            const novoAssunto = prompt("Tópico:", atual.assunto || "Geral");
+            if (novoAssunto === null) return;
+            const novaPergunta = prompt("Pergunta:", atual.pergunta || "");
+            if (novaPergunta === null) return;
+            const novaResposta = prompt("Resposta:", atual.resposta || "");
+            if (novaResposta === null) return;
+
+            if (!novaPergunta.trim() || !novaResposta.trim()) return alert("Preencha pergunta e resposta!");
+
+            await updateDoc(docRef, {
+                assunto: novoAssunto.trim() || "Geral",
+                pergunta: novaPergunta.trim(),
+                resposta: novaResposta.trim()
+            });
+        } catch (err) {
+            mostrarErro("Falha ao editar o cartão.", err);
+        }
+    }
+
+    async function excluirCard(id) {
         if (!confirm("Confirmar (1/2): excluir este cartão?")) return;
         if (!confirm("Confirmar (2/2): o cartão será removido do Firestore. Continuar?")) return;
 
-        const docRef = doc(db, NOME_DA_COLECAO, id);
-        const snap = await getDoc(docRef);
-        const dadosBackup = snap.exists() ? snap.data() : null;
+        try {
+            limparErro();
+            const docRef = doc(db, NOME_DA_COLECAO, id);
+            const snap = await getDoc(docRef);
+            const dadosBackup = snap.exists() ? snap.data() : null;
 
-        await deleteDoc(docRef);
-        carregarCards();
+            await deleteDoc(docRef);
 
-        if (dadosBackup) {
-            mostrarToast("Cartão excluído.", async () => {
-                await setDoc(doc(db, NOME_DA_COLECAO, id), dadosBackup);
-                carregarCards();
-            });
+            if (dadosBackup) {
+                mostrarToast("Cartão excluído.", async () => {
+                    await setDoc(doc(db, NOME_DA_COLECAO, id), dadosBackup);
+                });
+            }
+        } catch (err) {
+            mostrarErro("Falha ao excluir o cartão.", err);
         }
-    };
+    }
 
-    document.getElementById("btnBackup").onclick = async () => {
-        const snap = await getDocs(collection(db, NOME_DA_COLECAO));
-        const dados = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        if (dados.length === 0) return alert("Nada para salvar.");
-
-        const blob = new Blob([JSON.stringify(dados, null, 2)], { type: "application/json" });
+    function baixarJson(nomeArquivo, payload) {
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `backup_${NOME_DA_COLECAO}.json`;
+        link.download = nomeArquivo;
         link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById("btnBackup").onclick = async () => {
+        try {
+            limparErro();
+            const snap = await getDocs(collection(db, NOME_DA_COLECAO));
+            const dados = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            if (dados.length === 0) return alert("Nada para salvar.");
+            baixarJson(`backup_${NOME_DA_COLECAO}.json`, dados);
+        } catch (err) {
+            mostrarErro("Falha ao gerar backup desta matéria.", err);
+        }
     };
 
     document.getElementById("btnBackupTodas").onclick = async () => {
         const colecoes = Array.from(new Set([...configSync.disciplinas.map(d => d.colecao), NOME_DA_COLECAO]));
         const consolidado = {};
+        const falhas = [];
         let totalCards = 0;
 
         for (const nomeColecao of colecoes) {
-            const snap = await getDocs(collection(db, nomeColecao));
-            const dados = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            consolidado[nomeColecao] = dados;
-            totalCards += dados.length;
+            try {
+                const snap = await getDocs(collection(db, nomeColecao));
+                const dados = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                consolidado[nomeColecao] = dados;
+                totalCards += dados.length;
+            } catch (err) {
+                falhas.push(nomeColecao);
+                console.warn(`Falha ao ler coleção ${nomeColecao}:`, err);
+            }
         }
 
         if (totalCards === 0) return alert("Nada para salvar.");
+        baixarJson("backup_todas_materias.json", consolidado);
+        if (falhas.length > 0) {
+            mostrarErro(`Backup gerado com ressalvas. Não foi possível ler: ${falhas.join(", ")}.`);
+        }
+    };
 
-        const blob = new Blob([JSON.stringify(consolidado, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "backup_todas_materias.json";
-        link.click();
+    // Importação de backup JSON
+    const inputArquivoBackup = document.getElementById("inputArquivoBackup");
+    document.getElementById("btnImportarBackup").onclick = () => inputArquivoBackup.click();
+
+    inputArquivoBackup.onchange = async (e) => {
+        const arquivo = e.target.files?.[0];
+        e.target.value = "";
+        if (!arquivo) return;
+
+        try {
+            limparErro();
+            const texto = await arquivo.text();
+            const json = JSON.parse(texto);
+
+            let mapaColecoes = {};
+            if (Array.isArray(json)) {
+                mapaColecoes[NOME_DA_COLECAO] = json;
+            } else if (json && typeof json === "object") {
+                mapaColecoes = json;
+            } else {
+                throw new Error("Formato JSON inválido.");
+            }
+
+            let importados = 0;
+            let ignorados = 0;
+
+            for (const [colecaoAlvo, cards] of Object.entries(mapaColecoes)) {
+                if (!Array.isArray(cards)) continue;
+                const colNome = sanitizarColecao(colecaoAlvo).startsWith("cards_") ? colecaoAlvo : NOME_DA_COLECAO;
+
+                for (const card of cards) {
+                    if (!card || !String(card.pergunta || "").trim() || !String(card.resposta || "").trim()) {
+                        ignorados++;
+                        continue;
+                    }
+
+                    const payload = {
+                        assunto: String(card.assunto || "Geral").trim() || "Geral",
+                        pergunta: String(card.pergunta).trim(),
+                        resposta: String(card.resposta).trim(),
+                        repetition: Number(card.repetition || 0),
+                        stability: Number(card.stability || 0),
+                        difficulty: Number(card.difficulty || 0),
+                        lastReview: card.lastReview || null,
+                        dueDate: card.dueDate || new Date().toISOString(),
+                        interval: Number(card.interval || 0),
+                        statusColor: corSegura(card.statusColor)
+                    };
+
+                    if (card.id) {
+                        const ref = doc(db, colNome, String(card.id));
+                        const existente = await getDoc(ref);
+                        if (existente.exists()) {
+                            ignorados++;
+                            continue;
+                        }
+                        await setDoc(ref, payload);
+                    } else {
+                        await addDoc(collection(db, colNome), payload);
+                    }
+                    importados++;
+                }
+            }
+
+            alert(`Importação concluída: ${importados} cartão(ões) importado(s), ${ignorados} ignorado(s).`);
+        } catch (err) {
+            mostrarErro(`Falha ao importar JSON: ${err.message || "arquivo inválido"}.`, err);
+        }
     };
 
     document.getElementById("btnAdicionar").onclick = async () => {
@@ -683,18 +903,30 @@
         const r = document.getElementById("novaResposta").value.trim();
         if (!p || !r) return alert("Preencha pergunta e resposta!");
 
-        await addDoc(collection(db, NOME_DA_COLECAO), {
-            assunto: ass || "Geral",
-            pergunta: p, resposta: r, repetition: 0, stability: 0, difficulty: 0,
-            lastReview: null, dueDate: new Date().toISOString(), interval: 0, statusColor: "#666"
-        });
+        try {
+            limparErro();
+            await addDoc(collection(db, NOME_DA_COLECAO), {
+                assunto: ass || "Geral",
+                pergunta: p,
+                resposta: r,
+                repetition: 0,
+                stability: 0,
+                difficulty: 0,
+                lastReview: null,
+                dueDate: new Date().toISOString(),
+                interval: 0,
+                statusColor: "#666"
+            });
 
-        document.getElementById("novaPergunta").value = "";
-        document.getElementById("novaResposta").value = "";
-        carregarCards();
+            document.getElementById("novaPergunta").value = "";
+            document.getElementById("novaResposta").value = "";
+        } catch (err) {
+            mostrarErro("Falha ao salvar novo cartão na nuvem.", err);
+        }
     };
 
-    carregarCards();
+    flushReviewLogsFallback();
+    assinarCardsTempoReal();
 </script>
 </body>
 </html>
